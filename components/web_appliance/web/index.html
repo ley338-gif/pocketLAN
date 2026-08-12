@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PocketLAN Terminal</title>
+  <style>
+    :root{
+      --bg:#050806;
+      --panel:#08100a;
+      --line:#17321d;
+      --text:#b7ffbf;
+      --muted:#6fa777;
+      --strong:#e2ffe5;
+      --accent:#7cff8b;
+      --warn:#d6ff63;
+    }
+
+    *{box-sizing:border-box}
+
+    html,body{
+      margin:0;
+      min-height:100%;
+      background:var(--bg);
+      color:var(--text);
+      font-family:"Cascadia Code","JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    }
+
+    body{
+      background:var(--bg);
+    }
+
+    .wrap{
+      width:min(900px, calc(100% - 26px));
+      margin:0 auto;
+      padding:28px 0 42px;
+    }
+
+    .terminal{
+      border:1px solid var(--line);
+      background:rgba(5,12,7,.94);
+      box-shadow:0 0 0 1px rgba(124,255,139,.025), 0 20px 60px rgba(0,0,0,.35);
+    }
+
+    .bar{
+      display:flex;
+      justify-content:space-between;
+      gap:16px;
+      padding:10px 14px;
+      border-bottom:1px solid var(--line);
+      color:var(--muted);
+      font-size:.78rem;
+    }
+
+    .bar strong{
+      color:var(--accent);
+      font-weight:600;
+    }
+
+    .screen{
+      padding:20px;
+    }
+
+    .prompt{
+      color:var(--muted);
+      margin-bottom:8px;
+    }
+
+    .prompt .host{color:var(--accent)}
+
+    .title{
+      color:var(--strong);
+      font-size:clamp(1.4rem, 4vw, 2.2rem);
+      font-weight:700;
+      margin:0 0 22px;
+    }
+
+    .title.warn{color:var(--warn)}
+
+    .block{
+      border-top:1px solid var(--line);
+      padding:17px 0;
+    }
+
+    .block:first-of-type{
+      border-top:0;
+      padding-top:0;
+    }
+
+    .command{
+      color:var(--muted);
+      font-size:.8rem;
+      margin-bottom:10px;
+    }
+
+    .command::before{
+      content:"$ ";
+      color:var(--accent);
+    }
+
+    .hero{
+      display:grid;
+      grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(110px,.5fr));
+      gap:10px;
+    }
+
+    .cell{
+      border:1px solid var(--line);
+      background:var(--panel);
+      padding:13px 14px;
+    }
+
+    .label{
+      display:block;
+      color:var(--muted);
+      font-size:.72rem;
+      margin-bottom:5px;
+      text-transform:uppercase;
+      letter-spacing:.06em;
+    }
+
+    .big{
+      color:var(--strong);
+      font-size:1.25rem;
+      font-weight:700;
+      word-break:break-word;
+    }
+
+    .rows{
+      display:grid;
+      gap:0;
+      border:1px solid var(--line);
+    }
+
+    .row{
+      display:grid;
+      grid-template-columns:150px 1fr;
+      gap:20px;
+      padding:10px 12px;
+      border-bottom:1px solid var(--line);
+    }
+
+    .row:last-child{border-bottom:0}
+
+    .key{color:var(--muted)}
+    .val{color:var(--strong)}
+    .ok{color:var(--accent)}
+
+    .cursor{
+      display:inline-block;
+      width:8px;
+      height:1em;
+      background:var(--accent);
+      vertical-align:-2px;
+      animation:blink 1s steps(1) infinite;
+    }
+
+    @keyframes blink{50%{opacity:0}}
+
+    .foot{
+      padding-top:16px;
+      color:#4d7853;
+      font-size:.72rem;
+    }
+
+    @media (max-width:650px){
+      .screen{padding:16px}
+      .hero{grid-template-columns:1fr 1fr}
+      .hero .cell:first-child{grid-column:1 / -1}
+      .row{grid-template-columns:110px 1fr; gap:12px}
+      .bar span:last-child{display:none}
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="terminal">
+      <div class="bar">
+        <span><strong>pocketlan</strong> / network probe</span>
+        <span></span>
+      </div>
+
+      <div class="screen">
+        <div class="prompt"><span class="host">root@pocketlan</span>:~# whereami</div>
+        <h1 class="title" id="title">Contacting probe...</h1>
+
+        <div class="block">
+          <div class="command">show location</div>
+          <div class="hero">
+            <div class="cell">
+              <span class="label">Switch</span>
+              <span class="big" id="switch">-</span>
+            </div>
+            <div class="cell">
+              <span class="label">Port</span>
+              <span class="big" id="port">-</span>
+            </div>
+            <div class="cell">
+              <span class="label">VLAN</span>
+              <span class="big" id="vlan">-</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="block">
+          <div class="command">show interface summary</div>
+          <div class="rows">
+            <div class="row">
+              <div class="key">link</div>
+              <div class="val" id="link">-</div>
+            </div>
+            <div class="row">
+              <div class="key">management</div>
+              <div class="val" id="mgmt">-</div>
+            </div>
+            <div class="row">
+              <div class="key">pocketlan</div>
+              <div class="val" id="ip">-</div>
+            </div>
+            <div class="row">
+              <div class="key">lldp</div>
+              <div class="val" id="lldp">-</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="foot">
+          root@pocketlan:~# <span class="cursor"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    var POLL_MS = 2000;
+    var FAIL_THRESHOLD = 2; // consecutive failed polls before showing "connection lost" - avoids flicker on one dropped request
+    var failCount = 0;
+
+    function el(id) { return document.getElementById(id); }
+
+    function setTitle(text, warn) {
+      var t = el("title");
+      t.textContent = text;
+      t.classList.toggle("warn", !!warn);
+    }
+
+    function setLocation(sw, port, vlan) {
+      el("switch").textContent = sw;
+      el("port").textContent = port;
+      el("vlan").textContent = vlan;
+    }
+
+    function setInterfaceRow(link, mgmt, ip, lldpText, lldpOk) {
+      el("link").textContent = link;
+      el("mgmt").textContent = mgmt;
+      el("ip").textContent = ip;
+      var lldpEl = el("lldp");
+      lldpEl.textContent = lldpText;
+      lldpEl.className = lldpOk ? "val ok" : "val";
+    }
+
+    function showDisconnected() {
+      setTitle("Connection to probe lost.", true);
+      setLocation("-", "-", "-");
+      setInterfaceRow("-", "-", "-", "unavailable", false);
+    }
+
+    function render(status, neighbor) {
+      var link = (status && status.link) || {};
+      var net = (status && status.network) || {};
+
+      if (link.state !== "up") {
+        setTitle("No Ethernet link.", true);
+        setLocation("-", "-", "-");
+        setInterfaceRow("down", "-", net.ipv4 || "-", "no neighbor", false);
+        return;
+      }
+
+      var linkText = link.speed_mbps
+        ? link.speed_mbps + " Mbps / " + (link.duplex === "full" ? "Full" : "Half") + " Duplex"
+        : "up";
+
+      if (!neighbor || !neighbor.present) {
+        setTitle("Waiting for LLDP neighbor...", false);
+        setLocation("-", "-", "-");
+        setInterfaceRow(linkText, "-", net.ipv4 || "-", "waiting", false);
+        return;
+      }
+
+      var nb = neighbor.neighbor || {};
+      setTitle("Network attachment detected.", false);
+      setLocation(
+        nb.system_description || nb.system_name || "-",
+        nb.port_id || "-",
+        (nb.pvid !== undefined && nb.pvid !== null) ? String(nb.pvid) : "-"
+      );
+      setInterfaceRow(linkText, nb.management_address || "-", net.ipv4 || "-", "neighbor detected", true);
+    }
+
+    function poll() {
+      Promise.all([
+        fetch("/api/status").then(function (r) { if (!r.ok) { throw new Error("status"); } return r.json(); }),
+        fetch("/api/neighbor").then(function (r) { if (!r.ok) { throw new Error("neighbor"); } return r.json(); })
+      ]).then(function (results) {
+        failCount = 0;
+        render(results[0], results[1]);
+      }).catch(function () {
+        failCount++;
+        if (failCount >= FAIL_THRESHOLD) {
+          showDisconnected();
+        }
+      });
+    }
+
+    poll();
+    setInterval(poll, POLL_MS);
+  </script>
+</body>
+</html>

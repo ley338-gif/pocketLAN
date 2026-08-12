@@ -1,0 +1,24 @@
+menu "PocketLAN Probe"
+
+    config POCKETLAN_LLDP_DEBUG
+        bool "Enable LLDP RAW/DEBUG output"
+        default n
+        help
+            When enabled, every accepted LLDP frame prints its raw TLV
+            type/length sequence and the neighbor block reprints on every
+            frame, not just on first-seen/changed/expired (Phase 5/6 of
+            the task brief). Off by default to avoid spamming the console.
+
+    config POCKETLAN_ETH_EVENT_STACK_DIAG
+        bool "Log sys_evt task stack high-water mark (temporary diagnostic)"
+        default y
+        help
+            Temporary diagnostic added while investigating a real
+            "Stack protection fault" crash in the sys_evt task observed on
+            2026-08-11 hardware (see docs/ETHERNET.md). Records the lowest
+            free-stack level ever seen on the default event-loop task via
+            uxTaskGetStackHighWaterMark() and logs it once it changes.
+            Safe to leave on (cheap) but intended to be turned off again
+            once the fix is confirmed on real hardware.
+
+endmenu

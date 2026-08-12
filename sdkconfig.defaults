@@ -1,0 +1,121 @@
+# PocketLAN Layer-2 Probe — sdkconfig defaults
+# Target: Waveshare ESP32-P4-WIFI6-POE-ETH (ESP32-P4NRW32, IP101 RMII PHY)
+# See docs/HARDWARE.md for the hardware facts behind these choices.
+
+CONFIG_IDF_TARGET="esp32p4"
+
+# --- Chip revision ---
+# Waveshare ESP32-P4-WIFI6-POE-ETH units observed in the field report chip
+# revision v1.3 (esptool: "Chip is ESP32-P4 (revision v1.3)", 2026-08-11).
+# That is a pre-v3.0 engineering-sample die. ESP-IDF v5.5.5 defaults its
+# "Minimum Supported ESP32-P4 Revision" choice to ESP32P4_REV_MIN_301
+# (v3.1), with max fixed at v3.99 (see
+# components/esp_hw_support/port/esp32p4/Kconfig.hw_support in the
+# installed ESP-IDF) - that mismatch is exactly why the first build
+# produced a bootloader that rejected v1.3 with
+# "requires chip revision in range [v3.1 - v3.99]".
+#
+# The two lines below are copied verbatim from Waveshare's own
+# ESP32-P4-Platform repository, config/esp32p4_rev_pre_v3.defaults
+# (https://github.com/waveshareteam/ESP32-P4-Platform/blob/main/config/esp32p4_rev_pre_v3.defaults),
+# which is their documented profile for rev v0.x/v1.x engineering samples:
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESP32P4_REV_MIN_1=y
+
+# --- PSRAM (module has 32 MB stacked PSRAM) ---
+# ESP32-P4's PSRAM interface has only one line-mode choice, HEX
+# (components/esp_psram/esp32p4/Kconfig.spiram in the installed ESP-IDF:
+# `choice SPIRAM_MODE` with a single option, `SPIRAM_MODE_HEX`, already its
+# own default whenever SPIRAM=y). There is no SPIRAM_MODE_OCT for this
+# target - that symbol only exists for ESP32-S3
+# (components/esp_psram/esp32s3/Kconfig.spiram). The old
+# `CONFIG_SPIRAM_MODE_OCT=y` line here was an S3-oriented assumption that
+# doesn't apply to P4; it produced the harmless but real
+# "unknown kconfig symbol 'SPIRAM_MODE_OCT'" warning and had no actual
+# effect (the generated sdkconfig already showed CONFIG_SPIRAM_MODE_HEX=y
+# from the Kconfig default, not from this line). Removed rather than kept
+# as a no-op.
+CONFIG_SPIRAM=y
+
+# --- Flash size ---
+# Waveshare documents 32 MB NOR flash integrated on the ESP32-P4NRW32
+# module (docs/HARDWARE.md, section 1) - independently confirmed at
+# runtime on 2026-08-11: the ROM bootloader's own flash-ID detection
+# reported "Detected size(32768k)" (32768 KB = 32 MB) on the real board,
+# while this project's sdkconfig had never overridden ESP-IDF's default
+# of CONFIG_ESPTOOLPY_FLASHSIZE_2MB, producing the mismatch warning
+# "larger than the size in the binary image header(2048k)". Two
+# independent sources (vendor doc + on-device flash-ID readback) agree on
+# 32 MB, so that is what's configured here - not a guess.
+CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+
+# --- Ethernet ---
+# NOTE: RMII pin/clock-mode selection for ESP32-P4's internal EMAC is done
+# at runtime in C (components/ethernet/pocketlan_eth.c, eth_esp32_emac_config_t)
+# rather than via Kconfig, because ESP32-P4's EMAC exposes a flexible IO_MUX
+# pin choice per signal (unlike the classic ESP32 with fixed RMII pins) and
+# the only verified way to set that is the C struct documented in
+# docs/HARDWARE.md / docs/ETHERNET.md. Do not add CONFIG_ETH_RMII_* here
+# without re-verifying the symbol exists for the esp32p4 target.
+CONFIG_ETH_ENABLED=y
+CONFIG_ETH_USE_ESP32_EMAC=y
+
+# --- lwIP: DHCP client + stats used by the ethernet component for
+#     Phase 2 EtherType counters (ARP/IPv4/IPv6) without touching L2TAP
+#     for stack-owned traffic. See docs/ETHERNET.md. ---
+CONFIG_LWIP_DHCP_DOES_ARP_CHECK=y
+CONFIG_LWIP_STATS=y
+
+# --- L2 TAP (raw LLDP frame reception, see docs/ETHERNET.md) ---
+CONFIG_ESP_NETIF_L2_TAP=y
+
+# --- Console / logging ---
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# --- sys_evt task stack size: hardware-evidenced diagnostic increase, NOT
+#     YET a confirmed fix. See docs/ETHERNET.md "sys_evt stack overflow"
+#     for the full incident. Summary of why this is justified now (it was
+#     explicitly NOT the first move):
+#
+#     1. First hardware crash: this project's own ETH/IP event handlers
+#        did real work (esp_eth_ioctl() + multi-line ESP_LOGI()) directly
+#        inside the handlers, sharing sys_evt's small default stack
+#        (2304 bytes, components/esp_system/Kconfig) with ESP-IDF's own
+#        netif-glue handlers, which run first for every event.
+#     2. Fix applied: handlers reduced to the minimum possible (a few
+#        volatile bool flags / one small struct copy), all real work
+#        moved to pocketlan_eth_service(), polled from the main task
+#        (3584-byte stack) instead. This did NOT touch this value.
+#     3. Second hardware test: link-up now succeeds and reports
+#        100 Mbps/Full Duplex correctly - but the *same* crash
+#        (Stack protection fault in sys_evt, backtrace in _vfprintf_r)
+#        still occurs, immediately after link-up, with our own handlers
+#        already proven minimal.
+#     4. Traced the link-up path in the actual installed ESP-IDF
+#        (components/esp_eth/src/esp_eth_netif_glue.c ->
+#        components/esp_netif/esp_netif_handlers.c
+#        esp_netif_action_connected(), which calls esp_netif_up() and
+#        esp_netif_dhcpc_start()): both are IPC-dispatched to lwIP's own
+#        "tiT" task (a separate, larger 3072-byte stack -
+#        components/esp_netif/lwip/esp_netif_lwip.c,
+#        _RUN_IN_LWIP_TASK_IF_SUPPORTED), so the deepest lwIP/DHCP work
+#        does NOT run on sys_evt. What remains on sys_evt for this event
+#        is still a real, non-trivial, vendor-owned call chain this
+#        project cannot shrink further: event dispatch -> netif-glue's
+#        eth_action_connected() (ioctl + esp_netif_set_link_speed()) ->
+#        esp_netif_action_connected() -> multiple sequential IPC
+#        call/wait round trips (esp_netif_up(), esp_netif_dhcpc_get_status(),
+#        esp_netif_dhcpc_start()) -> only then our own (already minimal)
+#        handler.
+#
+#     Given (2) and (3) together - our own contribution is already
+#     minimal and the crash persists - the remaining stack pressure is
+#     evidenced to be in ESP-IDF-internal code this project does not
+#     patch. 4096 is a first diagnostic step (up from 2304), not a
+#     number picked to "make the warning go away"; whether it's
+#     sufficient is NOT YET CONFIRMED - see docs/TEST_PLAN.md. If a
+#     reflash shows the crash persists even at 4096, that would indicate
+#     something other than plain stack exhaustion and this value should
+#     not simply be raised further without new evidence.
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
